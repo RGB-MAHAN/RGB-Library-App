@@ -151,7 +151,7 @@ class MainActivity : ComponentActivity() {
                                                 currentTimeSec = state.currentTimeSec,
                                                 lang = lang,
                                                 onTogglePlay = { viewModel.togglePlayPause() },
-                                                onSkipForward = { viewModel.skipBy(10) },
+                                                onSkipForward = { viewModel.skipBy(15) },
                                                 onExpand = { viewModel.expandPlayer() },
                                             )
                                         }
@@ -308,8 +308,8 @@ class MainActivity : ComponentActivity() {
                                         onCreateShelfAndAdd = { name, bId -> viewModel.createShelf(name, bId) },
                                         onStartReading = { viewModel.recordBookSession(it, "reading") },
                                         onStartListening = { b ->
-                                            viewModel.recordBookSession(b, "listening")
-                                            if (b.audioSeriesId != null) {
+                                            val started = viewModel.recordBookSession(b, "listening")
+                                            if (started) {
                                                 viewModel.closeDetailSheets()
                                                 viewModel.expandPlayer()
                                             }

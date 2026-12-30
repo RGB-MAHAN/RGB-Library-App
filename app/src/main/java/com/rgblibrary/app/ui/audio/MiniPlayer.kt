@@ -17,7 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -126,7 +126,7 @@ fun MiniPlayer(
                     modifier = Modifier.testTag("mini_player_skip_btn"),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Forward10,
+                        imageVector = Icons.Rounded.FastForward,
                         contentDescription = tr(lang, "۱۵ ثانیه جلو", "Forward 15s"),
                         tint = c.textMuted,
                         modifier = Modifier.size(22.dp),

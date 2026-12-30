@@ -201,8 +201,12 @@ fun LibraryScreen(
                 }
                 Text(shelf.description.get(lang), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                 if (shelf.bookIds.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(shelf.bookIds.take(5), key = { it }) { bid ->
+                    val uniqueIds = shelf.bookIds.distinct()
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items(uniqueIds.take(5), key = { "${shelf.id}-$it" }) { bid ->
                             val b = books.firstOrNull { it.id == bid }
                             if (b != null) {
                                 Box(
@@ -211,6 +215,23 @@ fun LibraryScreen(
                                         .clickable { onSelectBook(b) },
                                 ) {
                                     ProceduralCover(b.title.get(lang), b.coverMotif, b.coverPalette, size = CoverSize.SM)
+                                }
+                            }
+                        }
+                        if (uniqueIds.size > 5) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(c.surfaceElevated)
+                                        .padding(horizontal = 10.dp, vertical = 14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "+${localizeNumber(uniqueIds.size - 5, lang)}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = c.textMuted,
+                                    )
                                 }
                             }
                         }

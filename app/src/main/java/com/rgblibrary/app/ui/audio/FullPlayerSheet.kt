@@ -35,9 +35,9 @@ import androidx.compose.material.icons.outlined.VolumeOff
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,10 +48,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -114,8 +116,15 @@ fun FullPlayerSheet(
     val c = RgbTheme.colors
     var drivingMode by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
-    var bookmarkSaved by remember { mutableStateOf(false) }
-    var activeSpeakerId by remember { mutableStateOf<String?>(null) }
+    var bookmarkSaved by remember(episode.id) { mutableStateOf(false) }
+    var activeSpeakerId by remember(episode.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(bookmarkSaved) {
+        if (bookmarkSaved) {
+            delay(2200)
+            bookmarkSaved = false
+        }
+    }
 
     BackHandler {
         if (drivingMode) drivingMode = false else onClose()
@@ -324,7 +333,7 @@ fun FullPlayerSheet(
                             .testTag("player_skip_back_15"),
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Rounded.Replay10, contentDescription = tr(lang, "۱۵ ثانیه عقب", "Back 15s"), tint = c.text, modifier = Modifier.size(22.dp))
+                            Icon(Icons.Rounded.FastRewind, contentDescription = tr(lang, "۱۵ ثانیه عقب", "Back 15s"), tint = c.text, modifier = Modifier.size(22.dp))
                             Text(
                                 text = localizeNumber(15, lang),
                                 style = MaterialTheme.typography.labelSmall,
@@ -363,7 +372,7 @@ fun FullPlayerSheet(
                             .testTag("player_skip_fwd_15"),
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Rounded.Forward10, contentDescription = tr(lang, "۱۵ ثانیه جلو", "Forward 15s"), tint = c.text, modifier = Modifier.size(22.dp))
+                            Icon(Icons.Rounded.FastForward, contentDescription = tr(lang, "۱۵ ثانیه جلو", "Forward 15s"), tint = c.text, modifier = Modifier.size(22.dp))
                             Text(
                                 text = localizeNumber(15, lang),
                                 style = MaterialTheme.typography.labelSmall,
@@ -704,7 +713,7 @@ private fun DrivingModeView(
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Rounded.Replay10, contentDescription = null, tint = c.text, modifier = Modifier.size(34.dp))
+                        Icon(Icons.Rounded.FastRewind, contentDescription = null, tint = c.text, modifier = Modifier.size(34.dp))
                         Text("-${localizeNumber(15, lang)}s", style = MaterialTheme.typography.titleMedium, color = c.text)
                     }
                 }
@@ -739,7 +748,7 @@ private fun DrivingModeView(
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Rounded.Forward10, contentDescription = null, tint = c.text, modifier = Modifier.size(34.dp))
+                        Icon(Icons.Rounded.FastForward, contentDescription = null, tint = c.text, modifier = Modifier.size(34.dp))
                         Text("+${localizeNumber(15, lang)}s", style = MaterialTheme.typography.titleMedium, color = c.text)
                     }
                 }

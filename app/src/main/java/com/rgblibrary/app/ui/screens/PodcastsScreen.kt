@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.NoteAdd
@@ -30,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -250,6 +252,9 @@ fun PodcastsScreen(
                                 .clickable {
                                     selectedWaveSeriesId = ser.id
                                     activeSpeakerId = null
+                                    clipSegmentId = null
+                                    clipBody = ""
+                                    clipSavedId = null
                                 }
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center,
@@ -307,6 +312,13 @@ fun PodcastsScreen(
                         onValueChange = { transcriptQuery = it },
                         placeholder = { Text(tr(lang, "جست‌وجو در متن Transcript…", "Search inside transcript…")) },
                         leadingIcon = { Icon(Icons.Outlined.Search, null, tint = c.textSubtle) },
+                        trailingIcon = {
+                            if (transcriptQuery.isNotEmpty()) {
+                                IconButton(onClick = { transcriptQuery = "" }) {
+                                    Icon(Icons.Outlined.Clear, tr(lang, "پاک کردن", "Clear"), tint = c.textMuted)
+                                }
+                            }
+                        },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(

@@ -114,6 +114,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var playbackTickerJob: Job? = null
     private var lastPausedAtMs: Long? = null
+    private var playbackAccumulator: Float = 0f
 
     init {
         loadInitialData()
@@ -154,33 +155,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun observeSupabaseSession() {
         viewModelScope.launch {
-            SupabaseProvider.client.auth.sessionStatus.collect { status ->
-                when (status) {
-                    is SessionStatus.Authenticated -> {
-                        val user = status.session.user ?: SupabaseProvider.client.auth.currentUserOrNull()
-                        if (user != null) {
-                            handleAuthenticatedUser(user)
-                        } else {
-                            _state.update { it.copy(authReady = true) }
+            runCatching {
+                SupabaseProvider.client.auth.sessionStatus.collect { status ->
+                    when (status) {
+                        is SessionStatus.Authenticated -> {
+                            val user = status.session.user ?: SupabaseProvider.client.auth.currentUserOrNull()
+                            if (user != null) {
+                                handleAuthenticatedUser(user)
+                            } else {
+                                _state.update { it.copy(authReady = true) }
+                            }
                         }
-                    }
-                    is SessionStatus.NotAuthenticated -> {
-                        _state.update {
-                            it.copy(
-                                authReady = true,
-                                authUser = null,
-                                profileRecord = null,
-                                pendingGoogle = null,
-                                reader = SeedUserContent.defaultGuestUser,
-                            )
+                        is SessionStatus.NotAuthenticated -> {
+                            _state.update {
+                                it.copy(
+                                    authReady = true,
+                                    authUser = null,
+                                    profileRecord = null,
+                                    pendingGoogle = null,
+                                    reader = SeedUserContent.defaultGuestUser,
+                                )
+                            }
                         }
-                    }
-                    else -> {
-                        // Initializing or refresh failure; allow UI to render
-                        delay(1500)
-                        _state.update { if (!it.authReady) it.copy(authReady = true) else it }
+                        else -> {
+                            // Initializing or refresh failure; allow UI to render
+                            delay(1500)
+                            _state.update { if (!it.authReady) it.copy(authReady = true) else it }
+                        }
                     }
                 }
+            }.onFailure {
+                _state.update { it.copy(authReady = true) }
             }
         }
     }
@@ -266,7 +271,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openAuth(mode: AuthMode = AuthMode.LOGIN) {
-        _state.update { it.copy(authMode = mode, authScreenOpen = true) }
+        _state.update { it.copy(authMode = mode, guestBypassed = false, authScreenOpen = true) }
     }
 
     fun continueAsGuest() {
@@ -317,8 +322,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetLocalData() {
         viewModelScope.launch {
+            audioEngine.stop()
+            playbackAccumulator = 0f
             store.resetAll()
             val defaultReviews = SeedUserContent.defaultReviews
+            val freshBooks = computeBooksWithReviews(defaultReviews)
             _state.update {
                 it.copy(
                     prefs = AppPreferences(),
@@ -331,7 +339,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     helpfulReviewIds = emptyList(),
                     searchHistory = emptyList(),
                     entitlement = SeedUserContent.defaultEntitlement,
-                    books = computeBooksWithReviews(defaultReviews),
+                    books = freshBooks,
+                    selectedBook = it.selectedBook?.let { sel -> freshBooks.firstOrNull { b -> b.id == sel.id } },
+                    isPlaying = false,
+                    speed = 1.0f,
+                    sleepTimer = SleepTimerOption.OFF,
+                    sleepRemainingSec = null,
                     bannerMessage = if (it.prefs.language == LanguageCode.FA) "تنظیمات به حالت اولیه بازگشت." else "Local preferences reset.",
                 )
             }
@@ -426,13 +439,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { store.saveShelves(next) }
     }
 
-    fun recordBookSession(book: Book, mode: String) {
-        if (mode == "listening" && book.audioSeriesId != null) {
-            val ep = _state.value.episodes.firstOrNull { it.seriesId == book.audioSeriesId }
-            if (ep != null) {
-                playEpisode(ep)
-                return
+    fun recordBookSession(book: Book, mode: String): Boolean {
+        val lang = _state.value.prefs.language
+        val decision = AccessPolicy.evaluate(book.accessTier, _state.value.entitlement)
+        if (!decision.allowed) {
+            _state.update {
+                it.copy(
+                    bannerMessage = if (lang == LanguageCode.FA) {
+                        "این اثر ویژه است؛ اشتراک نمایشی را در تب کتابخانه فعال کنید."
+                    } else {
+                        "This edition requires an active pass. Enable the demo pass in Library."
+                    },
+                )
             }
+            return false
+        }
+        if (mode == "listening") {
+            val ep = book.audioSeriesId?.let { sid ->
+                _state.value.episodes.firstOrNull { it.seriesId == sid }
+            }
+            if (ep == null) {
+                _state.update {
+                    it.copy(
+                        bannerMessage = if (lang == LanguageCode.FA) {
+                            "برای این اثر هنوز نسخهٔ صوتی اختصاصی منتشر نشده است."
+                        } else {
+                            "No audio series is linked to this edition yet."
+                        },
+                    )
+                }
+                return false
+            }
+            playEpisode(ep)
+            return true
         }
         val existing = _state.value.progressList.firstOrNull { it.contentId == book.id && it.contentType == "book" }
         val pos = existing?.positionSecOrPage ?: max(12, book.pageCount / 10)
@@ -446,8 +485,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             lastAccessedAt = nowIso(),
         )
         val next = (listOf(prg) + _state.value.progressList.filterNot { it.contentId == book.id && it.contentType == "book" })
-        _state.update { it.copy(progressList = next) }
+        _state.update {
+            it.copy(
+                progressList = next,
+                bannerMessage = if (lang == LanguageCode.FA) {
+                    "جلسهٔ مطالعهٔ «${book.title.fa}» در ادامهٔ مطالعه ثبت شد."
+                } else {
+                    "Reading session saved for \"${book.title.en}\"."
+                },
+            )
+        }
         viewModelScope.launch { store.saveProgress(next) }
+        return true
     }
 
     fun addReview(bookId: String, rating: Int, body: String) {
@@ -653,7 +702,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val s = _state.value
                 if (!s.isPlaying) continue
                 val ep = s.activeEpisode ?: continue
-                val step = s.speed.toInt().coerceAtLeast(1)
+                playbackAccumulator += s.speed
+                val step = playbackAccumulator.toInt()
+                if (step >= 1) playbackAccumulator -= step
                 val nextTime = s.currentTimeSec + step
                 val seg = SeedCatalog.transcriptsByEpisode[ep.id]?.firstOrNull { nextTime in it.startSec until it.endSec }
                 audioEngine.updateSpeakerTone(seg?.speakerId)
@@ -661,17 +712,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val nextSleep = s.sleepRemainingSec?.minus(1)
                 if (nextSleep != null && nextSleep <= 0) {
                     audioEngine.stop()
+                    playbackAccumulator = 0f
                     _state.update { it.copy(isPlaying = false, sleepTimer = SleepTimerOption.OFF, sleepRemainingSec = null) }
                     continue
                 }
 
                 if (nextTime >= ep.durationSec) {
                     audioEngine.stop()
+                    playbackAccumulator = 0f
                     _state.update { it.copy(isPlaying = false, currentTimeSec = ep.durationSec, sleepRemainingSec = nextSleep) }
                     saveEpisodeProgress(ep, ep.durationSec)
                 } else {
                     _state.update { it.copy(currentTimeSec = nextTime, sleepRemainingSec = nextSleep) }
-                    if (nextTime % 10 == 0) saveEpisodeProgress(ep, nextTime)
+                    if (step > 0 && nextTime % 10 == 0) saveEpisodeProgress(ep, nextTime)
                 }
             }
         }
